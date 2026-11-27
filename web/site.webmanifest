@@ -1,0 +1,14 @@
+{
+  "name": "ChartNav Web",
+  "short_name": "ChartNav",
+  "description": "X-Plane charts, airport map and georeferenced taxi charts in the browser",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0f15",
+  "theme_color": "#0a0f15",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/img/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

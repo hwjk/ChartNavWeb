@@ -1,0 +1,27 @@
+# Build output
+/build-vs/
+/build-*/
+/dist/
+/packages/
+*.zip
+*.7z
+
+# Release staging / local copies
+/ChartNavWeb-v*/
+
+# User charts must never be committed
+/Charts/*
+!/Charts/README.txt
+
+# Runtime data, certificates and logs
+/Data/*
+!/Data/README.txt
+/Data/certs/
+*.log
+*.lnk
+
+# Local test artifacts
+*.tmp
+*.bak
+__pycache__/
+node_modules/

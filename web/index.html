@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f15">
+<meta name="description" content="ChartNav Web - X-Plane charts, airport map and georeferenced taxi charts in the browser">
+<title>ChartNav Web</title>
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">ChartNav<em>WEB</em></span>
+  </div>
+  <div class="flight-strip">
+    <button id="chipDep" class="airport-chip" type="button">
+      <span class="chip-role" data-i18n="role.dep">离场</span>
+      <strong id="chipDepIcao">----</strong>
+      <span class="chip-count" id="chipDepCount"></span>
+    </button>
+    <span class="flight-arrow" aria-hidden="true">→</span>
+    <button id="chipArr" class="airport-chip" type="button">
+      <span class="chip-role" data-i18n="role.arr">到达</span>
+      <strong id="chipArrIcao">----</strong>
+      <span class="chip-count" id="chipArrCount"></span>
+    </button>
+    <span id="phaseBadge" class="phase-badge" data-phase="idle">未连接</span>
+  </div>
+  <div class="top-actions">
+    <span id="conn" class="conn" role="status">
+      <i></i><span id="connText">连接中</span>
+    </span>
+    <button id="btnLang" class="icon-btn text-btn" type="button" aria-label="Switch language">EN</button>
+    <button id="btnMenu" class="icon-btn" type="button" aria-label="菜单" aria-expanded="false">☰</button>
+    <div id="menu" class="menu hidden" role="menu"></div>
+  </div>
+</header>
+
+<nav id="mobileTabs" class="mobile-tabs" aria-label="主要视图">
+  <button type="button" data-view="charts" class="active" data-i18n="view.charts">航图</button>
+  <button type="button" data-view="airport" data-i18n="view.airport">机场</button>
+  <button type="button" data-view="cruise" data-i18n="view.cruise">巡航</button>
+</nav>
+
+<div class="layout">
+  <aside id="sidebar">
+    <div class="side-block" id="sideFlights">
+      <div class="side-heading" data-i18n="side.flight">本次飞行</div>
+      <button class="side-airport" id="sideDep" type="button">
+        <span class="side-role" data-i18n="role.dep">离场</span>
+        <strong>----</strong>
+        <span class="side-count"></span>
+      </button>
+      <button class="side-airport" id="sideArr" type="button">
+        <span class="side-role" data-i18n="role.arr">到达</span>
+        <strong>----</strong>
+        <span class="side-count"></span>
+      </button>
+      <div class="side-links">
+        <button type="button" id="sideSwap" data-i18n="menu.swap">交换起降机场</button>
+        <button type="button" id="sideSettings" data-i18n="menu.settings">设置机场</button>
+      </div>
+    </div>
+    <div class="side-block">
+      <div class="side-heading" data-i18n="side.categories">航图分类</div>
+      <nav id="categoryNav" class="category-nav" aria-label="航图分类"></nav>
+    </div>
+    <div class="side-foot" id="sideFoot">
+      <div class="side-legend">
+        <span><i class="dot dot-cal"></i><span data-i18n="legend.calibrated">已校准滑行图</span></span>
+        <span><i class="dot dot-auto"></i><span data-i18n="legend.auto">自动定位</span></span>
+      </div>
+      <div id="sideVersion" class="side-version"></div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <section id="view-charts" class="view active">
+      <div id="airportHero" class="hero hidden">
+        <div class="hero-main">
+          <div class="hero-icao" id="heroIcao">----</div>
+          <div class="hero-text">
+            <h1 id="heroName">—</h1>
+            <div class="hero-meta" id="heroMeta"></div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="ghost-btn" id="heroAirportMap" data-i18n="charts.openAirportMap">机场地图</button>
+        </div>
+      </div>
+      <div id="chartsEmpty" class="empty-state hidden">
+        <div class="empty-art" aria-hidden="true"></div>
+        <h2 data-i18n="charts.emptyTitle">还没有航图</h2>
+        <p id="chartsEmptyText" data-i18n="charts.emptyDesc">把航图放进 Charts 文件夹后点击刷新。</p>
+        <div class="empty-actions">
+          <button type="button" class="primary-btn" id="emptySettings" data-i18n="menu.settings">设置机场</button>
+        </div>
+      </div>
+      <div id="chartsLoading" class="skeleton-list hidden">
+        <div class="skeleton skeleton-hero"></div>
+        <div class="skeleton-row"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div>
+      </div>
+      <div id="chartsNotices" class="notices"></div>
+      <div id="chartSections"></div>
+    </section>
+
+    <section id="view-airport" class="view map-view">
+      <canvas id="airportCanvas"></canvas>
+      <div class="map-toolbar">
+        <button type="button" id="apFollow" class="pill active" data-i18n="map.follow">跟随飞机</button>
+        <button type="button" id="apReset" class="pill" data-i18n="map.reset">复位</button>
+        <span class="map-tip" data-i18n="map.gesture">拖动平移 · 滚轮/双指缩放</span>
+      </div>
+      <div id="airportHud" class="map-hud"></div>
+      <button type="button" id="airportHint" class="map-hint hidden"></button>
+    </section>
+
+    <section id="view-cruise" class="view map-view">
+      <div id="cruiseMap"></div>
+      <div class="map-toolbar">
+        <button type="button" id="crFollow" class="pill active" data-i18n="map.follow">跟随飞机</button>
+        <button type="button" id="crFit" class="pill" data-i18n="map.fitAll">全览</button>
+        <span class="map-tip" data-i18n="cruise.tip">高德瓦片 · 拖动平移</span>
+      </div>
+      <div id="cruiseHud" class="map-hud"></div>
+    </section>
+  </main>
+</div>
+
+<footer id="statusbar">
+  <span id="stConn" class="status-item"><i class="dot"></i><span>—</span></span>
+  <span class="status-item" id="stPos">—</span>
+  <span class="status-item" id="stGs">—</span>
+  <span class="status-item" id="stAlt">—</span>
+  <span class="status-item" id="stNearest">—</span>
+  <span class="status-item" id="stDest">—</span>
+  <span class="status-item status-right" id="stServer">—</span>
+</footer>
+
+<div id="viewer" class="viewer hidden" aria-hidden="true">
+  <div class="viewer-bar">
+    <div class="viewer-title">
+      <strong id="viewerTitle">—</strong>
+      <span id="viewerSub"></span>
+    </div>
+    <div class="viewer-tools">
+      <button type="button" id="viewerCalibrate" class="tool-btn accent hidden" data-i18n="calib.button">校准</button>
+      <span class="tool-sep" id="viewerPageSep"></span>
+      <button type="button" id="viewerPrev" class="tool-btn hidden" aria-label="上一页">‹</button>
+      <span id="viewerPage" class="page-label hidden"></span>
+      <button type="button" id="viewerNext" class="tool-btn hidden" aria-label="下一页">›</button>
+      <span class="tool-sep"></span>
+      <button type="button" id="viewerOwnship" class="tool-btn active" data-i18n="viewer.aircraft">飞机</button>
+      <button type="button" id="viewerZoomOut" class="tool-btn" aria-label="缩小">−</button>
+      <button type="button" id="viewerZoomIn" class="tool-btn" aria-label="放大">+</button>
+      <button type="button" id="viewerFit" class="tool-btn" data-i18n="viewer.fit">适配</button>
+      <button type="button" id="viewerClose" class="tool-btn close" aria-label="关闭">✕</button>
+    </div>
+  </div>
+  <div id="viewerStage" class="viewer-stage">
+    <div id="viewerContent" class="viewer-content">
+      <img id="viewerImage" draggable="false" alt="">
+      <svg id="viewerOverlay" class="viewer-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div id="viewerLoading" class="viewer-loading"><span class="spinner"></span><span data-i18n="viewer.loading">渲染中…</span></div>
+    <div id="viewerError" class="viewer-error hidden"></div>
+    <div id="calibHint" class="calib-hint hidden"></div>
+  </div>
+  <div id="calibPanel" class="calib-panel hidden">
+    <div class="calib-head">
+      <strong data-i18n="calib.title">校准滑行图</strong>
+      <button type="button" id="calibClose" class="tool-btn" aria-label="关闭">✕</button>
+    </div>
+    <p class="calib-intro" data-i18n="calib.intro">点选图上两个容易辨认的参考点，再为每个点指定真实位置。保存后本目录的滑行图共享此次校准。</p>
+    <div id="calibPoints" class="calib-points"></div>
+    <div id="calibRefs" class="calib-refs hidden">
+      <div class="calib-refs-title" data-i18n="calib.choose">选择该点的真实位置</div>
+      <div id="calibRefList" class="calib-ref-list"></div>
+      <button type="button" id="calibUseAircraft" class="ghost-btn small" data-i18n="calib.useAircraft">用飞机当前位置</button>
+    </div>
+    <div class="calib-actions">
+      <button type="button" id="calibUndo" class="ghost-btn small" data-i18n="calib.undo">撤销</button>
+      <button type="button" id="calibClear" class="ghost-btn small" data-i18n="calib.clear">重来</button>
+      <button type="button" id="calibClearSaved" class="ghost-btn small danger hidden" data-i18n="calib.removeSaved">清除已存校准</button>
+      <button type="button" id="calibSave" class="primary-btn small" data-i18n="calib.save">保存校准</button>
+    </div>
+  </div>
+</div>
+
+<div id="modalHost"></div>
+<div id="toastHost" class="toast-host" aria-live="polite"></div>
+<div id="libBlock" class="lib-block hidden" role="alertdialog" aria-modal="true" aria-labelledby="libBlockTitle">
+  <div class="lib-block-card">
+    <div class="lib-block-mark" aria-hidden="true">▦</div>
+    <h2 id="libBlockTitle">未找到任何航图</h2>
+    <p id="libBlockDesc">把航图放进下面的文件夹（每个机场一个以 ICAO 命名的子文件夹，如 ZBAD），支持 PDF、PNG、JPG、BMP、TIF。放好后无需操作，页面会自动检测。</p>
+    <code id="libBlockRoot">Charts</code>
+    <p id="libBlockStatus" class="lib-block-status"><span class="spinner"></span><span>正在自动检查…</span></p>
+  </div>
+</div>
+<div id="boot" class="boot"><span class="spinner"></span><span>ChartNav Web</span></div>
+
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
