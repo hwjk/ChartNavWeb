@@ -162,6 +162,25 @@ function projectToEnu(lat, lon) {
   return enuFromLatLon(ref, lat, lon);
 }
 
+function groupTaxiLabels(segments) {
+  const groups = new Map();
+  for (const segment of segments) {
+    let group = groups.get(segment.name);
+    if (!group) {
+      group = { name: segment.name, segments: [], totalLength: 0 };
+      groups.set(segment.name, group);
+    }
+    group.segments.push(segment);
+    group.totalLength += segment.length;
+  }
+  const result = [...groups.values()];
+  for (const group of result) {
+    group.segments.sort((a, b) => b.length - a.length);
+  }
+  result.sort((a, b) => b.totalLength - a.totalLength);
+  return result;
+}
+
 function buildAirportGeometry(data) {
   const nodes = data.nodes || [];
   const edges = data.edges || [];
@@ -180,13 +199,33 @@ function buildAirportGeometry(data) {
   }
   const taxiPath = new Path2D();
   const runwayPath = new Path2D();
-  for (let i = 0; i + 2 < edges.length; i += 3) {
+  const edgeNames = data.edgeNames || [];
+  const taxiSegments = [];
+  for (let i = 0, edgeIndex = 0; i + 2 < edges.length; i += 3, edgeIndex += 1) {
     const from = edges[i];
     const to = edges[i + 1];
     if (from < 0 || from >= count || to < 0 || to >= count) continue;
-    const path = edges[i + 2] ? runwayPath : taxiPath;
-    path.moveTo(nodeE[from], nodeN[from]);
-    path.lineTo(nodeE[to], nodeN[to]);
+    const ax = nodeE[from];
+    const ay = nodeN[from];
+    const bx = nodeE[to];
+    const by = nodeN[to];
+    if (edges[i + 2]) {
+      runwayPath.moveTo(ax, ay);
+      runwayPath.lineTo(bx, by);
+      continue;
+    }
+    taxiPath.moveTo(ax, ay);
+    taxiPath.lineTo(bx, by);
+    const name = String(edgeNames[edgeIndex] || "").trim();
+    const length = Math.hypot(bx - ax, by - ay);
+    if (name && length >= 12) {
+      taxiSegments.push({
+        name, ax, ay, bx, by,
+        mx: (ax + bx) / 2,
+        my: (ay + by) / 2,
+        length
+      });
+    }
   }
   const runways = [];
   for (const runway of data.runways || []) {
@@ -238,6 +277,7 @@ function buildAirportGeometry(data) {
   }
   ap.geometry = {
     nodeE, nodeN, taxiPath, runwayPath, runways, helipads, gates,
+    taxiLabels: groupTaxiLabels(taxiSegments),
     bounds: { minE, maxE, minN, maxN }
   };
 }
@@ -283,16 +323,6 @@ function requestAirportDraw() {
   ap.dirty = true;
 }
 
-function visibleWorld() {
-  const v = ap.view;
-  return {
-    left: v.cx - ap.cssW / 2 / v.ppm,
-    right: v.cx + ap.cssW / 2 / v.ppm,
-    top: v.cy + ap.cssH / 2 / v.ppm,
-    bottom: v.cy - ap.cssH / 2 / v.ppm
-  };
-}
-
 function drawAirport(now, aircraft) {
   const ctx = ap.ctx;
   if (!ctx) return;
@@ -314,8 +344,12 @@ function drawAirport(now, aircraft) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  ctx.strokeStyle = "#263e52";
-  ctx.lineWidth = 1.6 / v.ppm;
+  ctx.strokeStyle = "rgba(73, 112, 140, .38)";
+  ctx.lineWidth = 4.4 / v.ppm;
+  ctx.stroke(g.taxiPath);
+
+  ctx.strokeStyle = "#4a6f88";
+  ctx.lineWidth = 1.8 / v.ppm;
   ctx.stroke(g.taxiPath);
 
   ctx.strokeStyle = "#3a5368";
@@ -397,37 +431,102 @@ function drawAirport(now, aircraft) {
 }
 
 function drawAirportLabels(ctx, g, v, W, H) {
-  if (v.ppm < 0.06) return;
-  const world = visibleWorld();
-  ctx.font = "10px 'Microsoft YaHei UI', 'PingFang SC', sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  const showGates = v.ppm >= 0.45;
-  const showRunways = v.ppm >= 0.1;
-  if (showGates) {
-    ctx.fillStyle = "rgba(150, 197, 220, .8)";
-    for (const gate of g.gates) {
-      if (gate.e < world.left || gate.e > world.right || gate.n < world.bottom || gate.n > world.top) continue;
-      const sx = (gate.e - v.cx) * v.ppm + W / 2;
-      const sy = H / 2 - (gate.n - v.cy) * v.ppm;
-      const label = String(gate.name || "");
-      if (label) ctx.fillText(label, sx + 4, sy - 6);
+  if (v.ppm < 0.025) return;
+  const placed = [];
+  const overlaps = (cx, cy, w, h) => {
+    for (const box of placed) {
+      if (Math.abs(cx - box.x) < (w + box.w) / 2 &&
+          Math.abs(cy - box.y) < (h + box.h) / 2) {
+        return true;
+      }
     }
-  }
+    return false;
+  };
+  const reserve = (cx, cy, w, h) => placed.push({ x: cx, y: cy, w, h });
+  const onScreen = (x, y, pad = 24) => x >= -pad && x <= W + pad && y >= -pad && y <= H + pad;
+
+  const showRunways = v.ppm >= 0.1;
   if (showRunways) {
+    ctx.font = "600 10px 'Microsoft YaHei UI', 'PingFang SC', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = "rgba(218, 233, 243, .85)";
     for (const runway of g.runways) {
       for (const end of runway.ends) {
         const sx = (end.e - v.cx) * v.ppm + W / 2;
         const sy = H / 2 - (end.n - v.cy) * v.ppm;
-        if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
-        ctx.fillText(String(end.id || ""), sx + 5, sy + 9);
+        if (!onScreen(sx, sy, 20)) continue;
+        const label = String(end.id || "");
+        if (!label) continue;
+        const width = ctx.measureText(label).width;
+        const cx = sx + 5 + width / 2;
+        const cy = sy + 9;
+        if (overlaps(cx, cy, width + 4, 13)) continue;
+        reserve(cx, cy, width + 4, 13);
+        ctx.fillText(label, sx + 5, sy + 9);
       }
     }
   }
-  ctx.fillStyle = "rgba(160, 200, 220, .55)";
-  ctx.font = "9px 'Cascadia Mono', Consolas, monospace";
-  ctx.fillText(g.gates.length ? "" : "", 0, 0);
+
+  if (v.ppm >= 0.025 && g.taxiLabels && g.taxiLabels.length) {
+    ctx.font = "600 10px 'Microsoft YaHei UI', 'PingFang SC', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const group of g.taxiLabels) {
+      const text = group.name.length > 24 ? `${group.name.slice(0, 23)}…` : group.name;
+      const width = ctx.measureText(text).width;
+      const accepted = [];
+      const maxLabels = group.totalLength >= 800 ? 2 : 1;
+      for (const segment of group.segments) {
+        if (segment.length < 16) continue;
+        const sx = (segment.mx - v.cx) * v.ppm + W / 2;
+        const sy = H / 2 - (segment.my - v.cy) * v.ppm;
+        if (!onScreen(sx, sy, 0)) continue;
+        if (accepted.some((point) => Math.hypot(sx - point.x, sy - point.y) < 180)) continue;
+        let angle = Math.atan2(-(segment.by - segment.ay), segment.bx - segment.ax);
+        if (angle > Math.PI / 2) angle -= Math.PI;
+        else if (angle < -Math.PI / 2) angle += Math.PI;
+        const cos = Math.abs(Math.cos(angle));
+        const sin = Math.abs(Math.sin(angle));
+        const boxW = width * cos + 13 * sin + 5;
+        const boxH = width * sin + 13 * cos + 5;
+        if (overlaps(sx, sy, boxW, boxH)) continue;
+        reserve(sx, sy, boxW, boxH);
+        accepted.push({ x: sx, y: sy });
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(angle);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(4, 12, 18, .9)";
+        ctx.strokeText(text, 0, 0);
+        ctx.fillStyle = "rgba(173, 211, 232, .96)";
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+        if (accepted.length >= maxLabels) break;
+      }
+    }
+  }
+
+  const showGates = v.ppm >= 0.45;
+  if (showGates) {
+    ctx.font = "10px 'Microsoft YaHei UI', 'PingFang SC', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(150, 197, 220, .8)";
+    for (const gate of g.gates) {
+      const sx = (gate.e - v.cx) * v.ppm + W / 2;
+      const sy = H / 2 - (gate.n - v.cy) * v.ppm;
+      if (!onScreen(sx, sy, 0)) continue;
+      const label = String(gate.name || "");
+      if (!label) continue;
+      const width = ctx.measureText(label).width;
+      const cx = sx + 4 + width / 2;
+      const cy = sy - 6;
+      if (overlaps(cx, cy, width + 4, 12)) continue;
+      reserve(cx, cy, width + 4, 12);
+      ctx.fillText(label, sx + 4, sy - 6);
+    }
+  }
 }
 
 function drawOwnship(ctx, x, y, heading, now) {

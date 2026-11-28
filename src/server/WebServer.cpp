@@ -716,6 +716,7 @@ void WebServer::setupRoutes(httplib::Server& server) {
                          nodes.push_back(roundTo(node.position.lon, 7));
                      }
                      nlohmann::json edges = nlohmann::json::array();
+                     nlohmann::json edgeNames = nlohmann::json::array();
                      const std::size_t edgeLimit = std::min<std::size_t>(
                          airport->taxiEdges.size(), 60000);
                      for (std::size_t i = 0; i < edgeLimit; ++i) {
@@ -728,6 +729,7 @@ void WebServer::setupRoutes(httplib::Server& server) {
                          edges.push_back(from->second);
                          edges.push_back(to->second);
                          edges.push_back(edge.runway ? 1 : 0);
+                         edgeNames.push_back(edge.name);
                      }
                      nlohmann::json runways = nlohmann::json::array();
                      for (const auto& runway : airport->runways) {
@@ -767,6 +769,7 @@ void WebServer::setupRoutes(httplib::Server& server) {
                      body["gates"] = std::move(gates);
                      body["nodes"] = std::move(nodes);
                      body["edges"] = std::move(edges);
+                     body["edgeNames"] = std::move(edgeNames);
                      jsonContent(res, body);
                  });
 

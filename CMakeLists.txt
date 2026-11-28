@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(ChartNavWeb VERSION 1.1.0 LANGUAGES C CXX)
+project(ChartNavWeb VERSION 1.1.1 LANGUAGES C CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "ChartNav Web targets X-Plane 11.20+ / X-Plane 12 on Windows (x64).")

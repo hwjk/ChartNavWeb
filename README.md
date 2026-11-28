@@ -1,4 +1,4 @@
-# ChartNav Web 1.1.0
+# ChartNav Web 1.1.1
 
 ChartNav Web 是 ChartNavGround 的浏览器版本：X-Plane 11（11.20+）与 X-Plane 12 插件只通过本机回环 UDP
 发送飞行数据，独立的 ChartNav Web 外部服务器负责网页、航图、机场数据与 HTTPS；手机、平板或电脑用浏览器
@@ -6,7 +6,7 @@ ChartNav Web 是 ChartNavGround 的浏览器版本：X-Plane 11（11.20+）与 X
 
 ## 下载与安装
 
-- 发行包：<https://github.com/hwjk/ChartNavWeb/releases/tag/v1.1.0>
+- 发行包：<https://github.com/hwjk/ChartNavWeb/releases>（下载最新发行版）
 - 发布包不附带任何第三方航图、用户校准、证书或日志。首次使用时把航图按 `Charts\<ICAO>\` 放入，
   例如 `Charts\ZSPD\`。
 - 解压后把整个 `ChartNav Web` 文件夹复制到 `X-Plane 12\Resources\plugins\`（X-Plane 11 同理），
@@ -24,7 +24,8 @@ ChartNav Web 是 ChartNavGround 的浏览器版本：X-Plane 11（11.20+）与 X
 - 滑行道校准：点选若干已知点即可完成，同一文件夹的其余滑行图自动复用；校准会精确穿过每个参考点
   （包括“用飞机当前位置”），飞机标记就落在点选处；示意性滑行图也能平滑贴合。算法与存储格式和 ChartNavGround
   完全一致（`Data/chartmeta.json`），旧校准可直接沿用，坐标按 WGS-84 精确投影。
-- 机场地图：内置机场图，显示跑道、滑行道、停机位与本机实时位置。
+- 机场地图：内置机场图，显示跑道、滑行道、停机位与本机实时位置；跑道端与滑行道名称直接标注在图上，
+  随缩放自动避让。
 - 巡航地图：高德在线瓦片，只需飞机位置，无需航图数据；顶部“航图 / 机场 / 巡航”标签随时切换（电脑与手机相同）。
 - 进程分工：`win.xpl` 只采样飞机位置、航向、地速、FMS 目的机场并通过 `127.0.0.1` 的 UDP 发送；
   `tools\chartnav_serve.exe` 是独立的外部网页服务器，接收遥测并托管网页、航图渲染与 HTTPS。
@@ -153,6 +154,6 @@ build-vs\Release\chartnav_serve.exe --demo --port 8095
 
 - [使用教程.md](使用教程.md) — 从安装到首次校准、自动切换与手机访问的逐步教程。
 - [操作手册.md](操作手册.md) — 完整功能、网络、安全与常见问题。
-- [CHANGELOG.md](CHANGELOG.md) — 版本记录与 1.1.0 验证结果。
+- [CHANGELOG.md](CHANGELOG.md) — 版本记录与 1.1.1 验证结果。
 
 第三方组件与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
